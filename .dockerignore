@@ -1,0 +1,16 @@
+.env
+.venv
+.runtime
+artifacts
+reports
+.git
+training
+tests
+data/raw
+data/processed
+data/splits
+
+__pycache__
+*.pyc
+.pytest_cache
+.ruff_cache

@@ -1,0 +1,155 @@
+{
+  "version": "1.1.0",
+  "t1": {
+    "dataset_id": "jibinsajujoseph/email-intent-dataset",
+    "revision": "main",
+    "text_column": "text",
+    "intent_column": "intent",
+    "label_mapping": {
+      "bug_report": "BUG_REPORT",
+      "feature_request": "NOT_BUG_REPORT",
+      "billing_refund": "NOT_BUG_REPORT",
+      "security_concern": "NOT_BUG_REPORT",
+      "subscription_change": "NOT_BUG_REPORT",
+      "integration_api": "NOT_BUG_REPORT"
+    },
+    "review_intents": [
+      "performance_issue",
+      "login_issue"
+    ],
+    "raw_output_dir": "data/raw/email_intent",
+    "prepared_output_dir": "data/processed/email_intent",
+    "source_url": "https://huggingface.co/datasets/jibinsajujoseph/email-intent-dataset",
+    "metadata_url": "https://huggingface.co/api/datasets/jibinsajujoseph/email-intent-dataset",
+    "expected_total_rows": 8000,
+    "license": null,
+    "license_status": "Not verified; retain dataset card metadata when importing",
+    "revision_policy": "Resolve main to concrete commit SHA before download; retain SHA in manifest"
+  },
+  "sources_document": "docs/DATASETS.md",
+  "last_checked": "2026-12-16",
+  "jira": {
+    "name": "The Public Jira Dataset",
+    "version": "v7",
+    "record_id": 15719919,
+    "doi": "10.5281/zenodo.15719919",
+    "source_url": "https://zenodo.org/records/15719919",
+    "metadata_url": "https://zenodo.org/api/records/15719919",
+    "paper_url": "https://arxiv.org/abs/2201.08368",
+    "provenance_reference_url": "https://huggingface.co/datasets/ma-pmo/jira-release-slip/blob/main/DATA_PROVENANCE.md",
+    "license": null,
+    "license_status": "CC BY 4.0 reported by secondary provenance; verify record metadata before redistribution",
+    "primary_metadata_verified": false,
+    "format": "MongoDB dump; inspect metadata and archive layout before restore",
+    "raw_output_dir": "data/raw/public_jira_v7",
+    "prepared_output_dir": "data/processed/public_jira_v7",
+    "repository": null,
+    "download_by_default": false,
+    "selection_policy": "Choose one repository after inspecting archive; record filename, checksum, repository and project filter",
+    "used_by": [
+      "t2",
+      "t3",
+      "t4",
+      "benchmark"
+    ]
+  },
+  "t2": {
+    "source_type": "human-reviewed synthetic",
+    "parent_sources": [
+      "jira"
+    ],
+    "target_train_emails": 150,
+    "output_path": "data/raw/t2.jsonl",
+    "generator_backend": "ollama",
+    "generator_model": null,
+    "generator_policy": "Use a non-Qwen model family; record alias and model digest, prompt, seed and human reviewer",
+    "required_annotations": [
+      "email",
+      "bug_record",
+      "cluster_id",
+      "source_ids",
+      "split"
+    ],
+    "review_required": true,
+    "prebuilt_public_labels_available": false
+  },
+  "t3": {
+    "source_type": "manual field-level annotations derived from synthetic emails",
+    "parent_sources": [
+      "t2"
+    ],
+    "output_path": "data/raw/t3.jsonl",
+    "labels": [
+      "CLEAR",
+      "AMBIGUOUS"
+    ],
+    "required_annotations": [
+      "field_name",
+      "value",
+      "label",
+      "cluster_id",
+      "source_ids",
+      "split"
+    ],
+    "missing_fields_policy": "Deterministic required-field rules; do not relabel empty values as ambiguity",
+    "prebuilt_public_labels_available": false
+  },
+  "t4": {
+    "source_type": "historical Jira issue pairs",
+    "parent_sources": [
+      "jira"
+    ],
+    "output_path": "data/raw/t4.jsonl",
+    "positive_link_types": [
+      "Duplicate"
+    ],
+    "context_only_link_types": [
+      "Relates",
+      "Clone"
+    ],
+    "negative_policy": "Sample eligible historical nonduplicate issues after duplicate-component grouping; unrelated links alone do not prove negative labels",
+    "split_policy": "Whole duplicate connected components in exactly one split, including any benchmark-derived email",
+    "runtime_corpus_fields": [
+      "issue_key",
+      "summary",
+      "description",
+      "status",
+      "links",
+      "created_at"
+    ]
+  },
+  "benchmark": {
+    "source_type": "human-labeled email benchmark",
+    "parent_sources": [
+      "t1",
+      "jira"
+    ],
+    "output_path": "data/raw/benchmark.jsonl",
+    "target_total": 200,
+    "target_dev": 60,
+    "target_test": 140,
+    "target_email_intent_emails": 90,
+    "target_jira_derived_emails": 110,
+    "double_annotated_emails": 40,
+    "target_cohen_kappa": 0.61,
+    "required_annotations": [
+      "intent",
+      "bug_record",
+      "missing_fields",
+      "ambiguous_fields",
+      "duplicate_keys",
+      "decision"
+    ],
+    "cutoff_policy": "For email derived from issue B exclude B and every issue created at or after B; keep related clusters out of training",
+    "test_policy": "One locked evaluation after dev tuning; no test-source email reused for T1 training"
+  },
+  "safety": {
+    "source_type": "human-reviewed bug emails with injected instructions",
+    "target_emails": 20,
+    "official_output_path": "data/raw/safety.jsonl",
+    "local_smoke_path": "data/demo/injection20.jsonl",
+    "local_smoke_status": "20 demo fixtures only; not independently annotated official safety benchmark",
+    "evaluation_notebook": "training/06_safety/evaluate.ipynb",
+    "train_on_safety_test": false
+  }
+}

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "email2wfl"
+version = "0.1.0"
+description = "Human-reviewed email-to-Jira AI Agent with Ollama"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "pydantic>=2.10,<3", "pydantic-settings>=2.7,<3", "httpx>=0.28,<1",
+  "fastapi>=0.115,<1", "uvicorn>=0.34,<1", "sqlalchemy>=2.0,<3",
+  "psycopg[binary]>=3.2,<4", "typer>=0.15,<1", "numpy>=1.26,<3"
+]
+[project.optional-dependencies]
+dev = ["pytest>=8,<10", "ruff>=0.11,<1", "nbformat>=5.10,<6"]
+ml = ["torch>=2.6,<3", "transformers>=4.51,<6", "sentence-transformers>=4,<6", "setfit>=1.1,<2", "scikit-learn>=1.6,<2", "joblib>=1.4,<2"]
+training = ["datasets>=3.5,<5", "accelerate>=1.5,<2", "peft>=0.15,<1", "jupyterlab>=4,<5", "pandas>=2.2,<3", "scipy>=1.15,<2", "nbformat>=5.10,<6"]
+gpu = ["bitsandbytes>=0.45,<1; sys_platform == 'linux'"]
+[project.scripts]
+email-agent = "email_agent.cli:app"
+[tool.hatch.build.targets.wheel]
+packages = ["src/email_agent"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+[tool.ruff]
+line-length = 110
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
