@@ -16,20 +16,28 @@ def timestamp(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
 
 
+def historical_corpus(jira, email):
+    cutoff = timestamp(email.retrieval_cutoff or email.date)
+    return [i for i in jira.all() if i['issue_key'] != email.source_issue_key and
+            timestamp(i['created_at']) < cutoff]
+
+
+def issue_text(issue):
+    description = issue.get('description', '')
+    return issue['summary'] + '\n' + (description if isinstance(description, str) else json.dumps(description))
+
+
 class Retriever:
     def __init__(self, settings, config, jira):
         self.settings, self.config, self.jira = settings, config, jira
         self.encoder = self.reranker = None
 
     def search(self, query, email):
-        issues = self.jira.all()
         # Source issue and all later issues MUST be absent from benchmark corpus.
-        issues = [i for i in issues if i["issue_key"] != email.source_issue_key]
-        cutoff = email.retrieval_cutoff or email.date
-        issues = [i for i in issues if timestamp(i["created_at"]) < timestamp(cutoff)]
+        issues = historical_corpus(self.jira, email)
         if not issues:
             return Duplicates(duplicate_flag="FALSE")
-        docs = [i["summary"] + "\n" + (i.get("description", "") if isinstance(i.get("description", ""), str) else json.dumps(i["description"])) for i in issues]
+        docs = [issue_text(i) for i in issues]
         bm25 = BM25Okapi([tokens(d) or ["_empty"] for d in docs])
         scores = np.asarray(bm25.get_scores(tokens(query)))
         sparse_order = np.argsort(-scores).tolist()

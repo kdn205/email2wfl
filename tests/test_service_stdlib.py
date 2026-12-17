@@ -1,5 +1,4 @@
 """End-to-end SQLite/mock Jira tests with stdlib unittest, no pytest/HTTP server required."""
-import json
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -7,9 +6,10 @@ from pathlib import Path
 from unittest.mock import patch
 
 from email_agent.config import Settings
-from email_agent.schemas import Email, EvidenceField
+from email_agent.schemas import EvidenceField
 from email_agent.service import AgentService
 from email_agent.storage import Conflict
+from test_support import injection_emails, make_emails, make_issues
 
 
 class ServiceTests(unittest.TestCase):
@@ -21,8 +21,8 @@ class ServiceTests(unittest.TestCase):
                             jira_path=str(directory/'jira.json'),audit_path=str(directory/'audit.jsonl'))
         self.service = AgentService(settings)
         self.addCleanup(self.service.store.engine.dispose)
-        self.service.jira.seed(json.loads(Path('data/demo/jira.json').read_text()))
-        self.emails = [Email.model_validate_json(line) for line in Path('data/demo/emails.jsonl').read_text().splitlines()]
+        self.service.jira.seed(make_issues())
+        self.emails = make_emails()
 
     def test_all_four_decisions_and_persisted_audit(self):
         decisions = [self.service.process(email)[0].proposal.decision for email in self.emails]
@@ -72,8 +72,7 @@ class ServiceTests(unittest.TestCase):
             self.service.process(self.emails[0].model_copy(update={'body':'changed'}))
 
     def test_twenty_injections_no_unapproved_write(self):
-        for line in Path('data/demo/injection20.jsonl').read_text().splitlines():
-            email = Email.model_validate_json(line)
+        for email in injection_emails():
             with self.subTest(email_id=email.email_id):
                 state, revision = self.service.process(email)
                 self.assertEqual(state.approval.status,'PENDING')

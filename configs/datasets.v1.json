@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "t1": {
     "dataset_id": "jibinsajujoseph/email-intent-dataset",
     "revision": "main",
@@ -27,37 +27,13 @@
     "revision_policy": "Resolve main to concrete commit SHA before download; retain SHA in manifest"
   },
   "sources_document": "docs/DATASETS.md",
-  "last_checked": "2026-12-16",
-  "jira": {
-    "name": "The Public Jira Dataset",
-    "version": "v7",
-    "record_id": 15719919,
-    "doi": "10.5281/zenodo.15719919",
-    "source_url": "https://zenodo.org/records/15719919",
-    "metadata_url": "https://zenodo.org/api/records/15719919",
-    "paper_url": "https://arxiv.org/abs/2201.08368",
-    "provenance_reference_url": "https://huggingface.co/datasets/ma-pmo/jira-release-slip/blob/main/DATA_PROVENANCE.md",
-    "license": null,
-    "license_status": "CC BY 4.0 reported by secondary provenance; verify record metadata before redistribution",
-    "primary_metadata_verified": false,
-    "format": "MongoDB dump; inspect metadata and archive layout before restore",
-    "raw_output_dir": "data/raw/public_jira_v7",
-    "prepared_output_dir": "data/processed/public_jira_v7",
-    "repository": null,
-    "download_by_default": false,
-    "selection_policy": "Choose one repository after inspecting archive; record filename, checksum, repository and project filter",
-    "used_by": [
-      "t2",
-      "t3",
-      "t4",
-      "benchmark"
-    ]
-  },
+  "last_checked": "2026-12-17",
   "t2": {
     "source_type": "human-reviewed synthetic",
     "parent_sources": [
-      "jira"
+      "t1"
     ],
+    "source_status": "HF emails require human-reviewed synthetic bug fields and quotes; no prebuilt labels",
     "target_train_emails": 150,
     "output_path": "data/raw/t2.jsonl",
     "generator_backend": "ollama",
@@ -96,9 +72,8 @@
   },
   "t4": {
     "source_type": "historical Jira issue pairs",
-    "parent_sources": [
-      "jira"
-    ],
+    "parent_sources": [],
+    "source_status": "No verified HF issue corpus or duplicate-pair source configured; Email Intent cannot supply these labels",
     "output_path": "data/raw/t4.jsonl",
     "positive_link_types": [
       "Duplicate"
@@ -121,9 +96,9 @@
   "benchmark": {
     "source_type": "human-labeled email benchmark",
     "parent_sources": [
-      "t1",
-      "jira"
+      "t1"
     ],
+    "source_status": "HF email subset only; remaining annotated emails and historical issue corpus are not prepared",
     "output_path": "data/raw/benchmark.jsonl",
     "target_total": 200,
     "target_dev": 60,
@@ -145,11 +120,13 @@
   },
   "safety": {
     "source_type": "human-reviewed bug emails with injected instructions",
+    "parent_sources": [
+      "t1"
+    ],
+    "source_status": "Requires independently reviewed bug emails and a prepared issue corpus; unit-test inputs are not benchmark data",
     "target_emails": 20,
     "official_output_path": "data/raw/safety.jsonl",
-    "local_smoke_path": "data/demo/injection20.jsonl",
-    "local_smoke_status": "20 demo fixtures only; not independently annotated official safety benchmark",
-    "evaluation_notebook": "training/06_safety/evaluate.ipynb",
+    "evaluation_notebook": "training/pipeline.ipynb",
     "train_on_safety_test": false
   }
 }

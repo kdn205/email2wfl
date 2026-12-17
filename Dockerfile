@@ -6,7 +6,6 @@ ARG INSTALL_TARGET="."
 RUN pip install --no-cache-dir "${INSTALL_TARGET}"
 COPY configs ./configs
 COPY prompts ./prompts
-COPY data/demo ./data/demo
 RUN useradd --create-home agent && mkdir .runtime && chown -R agent:agent /app
 USER agent
 EXPOSE 8000

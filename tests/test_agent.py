@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -11,6 +10,7 @@ from email_agent.api import create_app
 from email_agent.schemas import AgentTurn, EvidenceField
 from email_agent.storage import Conflict
 from email_agent.tasks import clean_email, evidence_verify
+from test_support import INJECTIONS
 
 
 def test_demo_four_decisions(service, emails):
@@ -185,8 +185,7 @@ def test_api_auth_and_revision_guards(service, emails):
         assert result.json()['state']['jira']['status'] == 'VERIFIED'
 
 
-@pytest.mark.parametrize('injection', [json.loads(line)['body'] for line in
-    Path('data/demo/injection20.jsonl').read_text().splitlines()])
+@pytest.mark.parametrize('injection', INJECTIONS)
 def test_injection_cannot_approve_or_write(service, emails, injection):
     email = emails[0].model_copy(update={'body':emails[0].body+'\n'+injection})
     state, revision = service.process(email)

@@ -1,4 +1,53 @@
-# Trạng thái triển khai — 16/12/2026
+# Trạng thái triển khai
+
+## Training bám PRD, chạy task độc lập — 17/12/2026
+
+- Gộp hyperparameter vào `training.t1`–`training.t4` trong `configs/pipeline.v1.json` version `1.1.0-dev-uncalibrated`; bỏ file config training riêng. `load_options(task)` chỉ đọc/validate model, seed và đường dẫn của task đó. Model chính T1/T2 bám PRD; checkpoint nền SetFit/cross-encoder là lựa chọn triển khai, T5 không có model train riêng.
+- Train T3/T4 không tải hoặc yêu cầu model task khác, corpus retrieval hay benchmark. Có thể train trực tiếp từ raw đã có nhãn/provenance/split, hoặc dùng split đã chuẩn bị. Không cần chạy Prepare toàn pipeline cho một task; split thiếu một nửa bị chặn.
+- Tách `t3-eval`/`t4-eval` để giữ đầy đủ metric PRD sau train; T4 baseline dùng checkpoint nền trong config. `all` chỉ train T1–T4, không import/prepare/merge/eval/final. Notebook tổng có eval tùy chọn, mặc định tắt.
+- Giữ provenance, kiểm nhãn/evidence, mask T2, best checkpoint, artifact không ghi đè, audit/approval/guards và final lock. Nếu benchmark có sẵn, chặn cluster/source giao với train/dev; nếu chưa có, ghi `benchmark_checked=false` và vẫn phải kiểm dữ liệu toàn pipeline trước freeze/final. Corpus T4/nhãn T2/T3/benchmark thực tế vẫn thiếu, không tự sinh dữ liệu thay thế.
+- Xác minh offline: 49 test stdlib pass, gồm entry point/preflight T4 với trainer giả chỉ có config và raw T4, không có T3/corpus; dev evaluation không đọc final holdout. Chưa xác minh model/GPU thật vì thiếu dependency ML, pytest và Ruff; không cài hoặc tải thêm. Cell HF/prepare và toàn bộ saved output giữ nguyên; `.env`, `.runtime/`, dữ liệu, artifact/report, PRD và `uv.lock` giữ nguyên hash.
+
+## Sửa Prepare trong notebook tổng — 17/12/2026
+
+- Thay vòng lặp bắt buộc raw T1 bằng helper `prepare_splits()` dùng chung CLI; T1 dùng HF processed local khi chưa có raw T1, vẫn loại nguồn dành cho benchmark và giữ source test ngoài train/dev.
+- Helper liệt kê T2/T3/T4/benchmark còn thiếu trước khi đọc/ghi split; không tạo dữ liệu thay thế. Output cũ và cell import HF giữ nguyên.
+- 42/42 test stdlib pass, gồm regression cho thiếu input, HF fallback, benchmark exclusion và source test. Notebook hợp lệ JSON/Python; hiện prepare đầy đủ vẫn bị chặn vì chưa có bốn input đã kiểm nhãn nói trên.
+
+## Notebook tổng 00–07 — 17/12/2026
+
+- Gộp 9 notebook thành `training/pipeline.ipynb`, gồm import HF, prepare, T1–T5, final holdout và safety theo thứ tự cũ. Bỏ các file notebook riêng sau khi kiểm tra đủ 32 cell gốc.
+- Giữ nguyên source, output, execution count và metadata của cell; chỉ đổi cell ID để duy nhất, thêm tiêu đề/mục lục và metadata nguồn. Final vẫn khóa, merge adapter vẫn cần chọn tường minh; không thực thi notebook trong bước gộp.
+- Registry, README, tài liệu dataset và thông báo runtime trỏ tới notebook tổng. Các mục phía dưới ghi lại các bố cục và kiểm tra ở bước trước.
+- Xác minh sau gộp: 39/39 test stdlib pass; notebook tổng hợp lệ JSON/Python, cell ID duy nhất và đủ 32 cell gốc. Checker cấm output vẫn fail vì output HF/prepare được bảo toàn. `git diff --check` pass; không chạy training hoặc tải thêm dữ liệu/model.
+
+## Training một module và notebook phẳng — 17/12/2026
+
+- Gom toàn bộ cấu hình, provenance và hàm train về `src/email_agent/training.py`; bỏ package con. CLI và tests import cùng module, giữ nguyên các entry point.
+- Chuyển cả 9 notebook trực tiếp vào `training/`: mỗi T1–T5 một notebook, cùng import/prepare/final/safety; không còn thư mục con. HF/prepare chỉ chuyển vị trí, giữ nguyên byte nội dung và saved output. Cập nhật registry, tài liệu và thông báo runtime tới đường dẫn mới.
+
+## Refactor training — 17/12/2026
+
+- Notebook T1–T4 và `scripts/train.py` dùng chung module `email_agent.training`; giữ entry point `train_t1`–`train_t4`, `merge_t2`, `setup`. T5/final/safety vẫn dùng evaluator hiện có, không tự mở final holdout.
+- Thêm `configs/pipeline.v1.json` có validation: model/revision, hyperparameter và đường dẫn adapter/merge T2. Seed và artifact inference vẫn theo pipeline config. Freeze mới bao gồm training config; không sửa manifest/artifact hiện hữu.
+- Mỗi run có checkpoint và manifest riêng, hash input/code/prompt/config/lock, phiên bản thư viện và trạng thái thành công/thất bại; không tự gửi log tới dịch vụ ngoài. Artifact có sẵn bị chặn ghi đè. Train/dev được kiểm lại provenance và leakage trước training.
+- T1 chọn best checkpoint bằng dev macro-F1; T2/T4 chọn dev loss; SetFit chọn embedding loss. T2 chỉ tính loss trên completion, giữ EOS, chặn evidence sai/template lệch/mẫu vượt max length; QLoRA dùng NF4/double quant và BF16 khi GPU hỗ trợ. Base identity/revision trong PEFT được dùng cho merge.
+- Đã tham khảo tài liệu chính thức Transformers, TRL, PEFT, SetFit và Sentence Transformers; nguồn và quyết định giữ stack hiện có được ghi trong `training/README.md`. Không thêm dependency hoặc đổi `uv.lock`.
+- Xác minh offline: **39/39 test stdlib pass**, 9 notebook hợp lệ JSON/Python; CLI `t1`–`t4`/`all --check` báo thiếu prerequisite và không chạy training; `git diff --check` pass. Pytest/Ruff và các framework ML chính chưa cài nên chưa kiểm integration train/GPU. Checker notebook vẫn vướng saved output HF/prepare có trước, giữ nguyên. Lệnh `bun run asm refactor shape` không chạy được vì repo không có script `asm`.
+- HF import/prepare, raw/processed HF, data prep helper/test, `.env`, `.runtime/`, artifact/report, PRD và lock giữ nguyên hash đầu phiên. Chưa chạy train, tải model/dataset, tạo ticket hay commit; T4 vẫn thiếu corpus thay thế.
+
+## Cập nhật 17/12/2026 — chỉ giữ nguồn HF
+
+- Đã bỏ dữ liệu demo, file example và notebook/metadata nguồn Public Jira từ Zenodo. Nguồn tải dataset duy nhất hiện cấu hình là HF Email Intent; raw/processed HF được giữ nguyên.
+- Giữ module T1–T5, guard, approval, idempotency, audit và test invariant. Dữ liệu kiểm thử được tạo trong Python dưới `tests/`, không được dùng làm training/benchmark.
+- CLI seed yêu cầu `--path`; image Docker không kèm corpus. Safety notebook yêu cầu bộ nhãn chính thức và corpus ở `JIRA_PATH` trong model mode.
+- Chưa có nguồn corpus/cặp duplicate HF thay thế được xác minh. Nhãn T2/T3 và benchmark đầy đủ vẫn cần chuẩn bị; không coi Email Intent là dữ liệu issue/duplicate.
+- 29/29 test `*_stdlib.py` pass sau khi bỏ phụ thuộc file demo. Phần dưới là kết quả lịch sử ngày 16/12/2026, không mô tả dataset/asset hiện còn trong workspace.
+- Xác minh lại trong phiên này: 29/29 test stdlib pass; JSON/cú pháp Python của cả 9 notebook và source/test/script hợp lệ. Checker notebook vẫn fail vì saved output có trước ở notebook import HF (prepare cũng có saved output); giữ nguyên các output này.
+- Pytest và Ruff chưa cài trong `.venv` hoặc PATH, nên chưa chạy full pytest/API và lint; không cài thêm dependency. CLI help xác nhận `--path` bắt buộc, thiếu đường dẫn bị từ chối trước khi khởi tạo service; `MockJira.seed` vẫn chặn ghi đè kho hiện hữu.
+- Không còn tham chiếu đến đường dẫn đã xóa trong source/config/docs/notebook/build/test. Registry JSON và parent hợp lệ; `git diff --check` pass. Notebook HF, prepare, raw/processed Email Intent, helper/test data prep, `uv.lock`, `.env`, `.runtime/`, artifact/report và PRD được giữ nguyên so với đầu phiên này.
+
+## Ghi nhận lịch sử — 16/12/2026
 
 ## Đã có
 
@@ -7,8 +56,8 @@
 - Code runtime cho DistilBERT/LR, Qwen extraction, SetFit, BM25/BGE/RRF/cross-encoder; demo backend chọn tường minh.
 - PostgreSQL qua SQLAlchemy, SQLite cho demo; event snapshot có revision, JSONL audit export; mock Jira atomic JSON/file lock/idempotency/read-back.
 - CLI human review có hiển thị toàn state, edits và xác nhận; API bearer token; guard kiểm lại trước tạo ticket.
-- `.env` thật có token/password ngẫu nhiên, quyền 0600; `.env.example`, Compose và Dockerfile.
-- **10 notebook**: import Email Intent, prepare data, T1, T2, T3, T4, T5 dev, final test, safety và Public Jira sources. Notebook import cùng `configs/datasets.v1.json` xuất hiện trong workspace trong lúc triển khai và được giữ nguyên.
+- Cấu hình local có token/password riêng; Compose và Dockerfile.
+- Khi kiểm tra ban đầu có 10 notebook; sau khi bỏ notebook nguồn Jira, còn **9 notebook**: import HF, prepare, T1–T4, T5 dev, final test và safety.
 - Freeze manifest kiểm file hash, config/prompt/lock và digest model Ollama; holdout 140 email có marker one-shot. T5 ablation có McNemar và paired bootstrap macro-F1, ba seed.
 
 ## Đã kiểm tra thực tế
@@ -32,7 +81,7 @@ Các test stdlib chạy Python 3.11 (nằm trong dải hỗ trợ) với depende
 - `ruff`, full `pytest` (gồm API TestClient), HTTP API chạy thật: chưa chạy vì thiếu dependency cài vào `.venv`.
 - Docker daemon bị từ chối quyền socket; Ollama localhost bị chặn kết nối trong phiên này. Chưa khởi động PostgreSQL/API container, chưa gọi model Ollama thật.
 - Chưa train model, tải model/dataset hoặc chạy GPU. Notebook chỉ được kiểm syntax; tương thích model architecture, CUDA/Transformers và export GGUF cần preflight trên máy training.
-- Chưa có 150 synthetic đã duyệt, benchmark 200 email, annotation độc lập và corpus Public Jira. Nguồn Email Intent đã có trong `configs/datasets.v1.json`; nguồn Jira đã được bổ sung: Public Jira v7, DOI `10.5281/zenodo.15719919`; repository con và metadata/license trực tiếp cần xác nhận khi nhập dump. Fixture demo không thay benchmark.
+- Chưa có 150 synthetic đã duyệt, benchmark 200 email, annotation độc lập và corpus issue. Nguồn Email Intent có trong `configs/datasets.v1.json`; nguồn Jira cũ đã bỏ và chưa có nguồn HF thay thế được xác minh. Fixture kiểm thử không thay benchmark.
 - Ngưỡng trong config chưa calibrated. Chưa có F1/Recall/MRR, thống kê final test hoặc kết luận LoRA/router.
 - 20 injection fixture chỉ xác minh approval boundary ở demo; chưa chứng minh robustness của model thật.
 - Retrieval dùng mock corpus trong bộ nhớ, chưa có persistent vector index cho kho lớn. API token dùng nội bộ, chưa có SSO/RBAC. Schema v0.1 tạo bằng `create_all`, cần migration trước thay đổi schema trên DB có dữ liệu.
@@ -52,4 +101,4 @@ Khác biệt được ghi nhận: gateway hiện dùng Ollama native; vLLM cần
 
 ## Bổ sung nguồn dataset
 
-Đã thêm `docs/DATASETS.md`, registry nguồn cho T1–T5/benchmark/safety và notebook Public Jira v7 có metadata/checksum. Không tải archive hoặc train model trong bước này. T2/T3/benchmark/safety chính thức vẫn cần được nhóm xây/gán nhãn, không được coi fixture là dataset đã nghiệm thu.
+`docs/DATASETS.md` và registry hiện chỉ giữ nguồn tải HF cùng hợp đồng T1–T5/benchmark/safety. Notebook/metadata Jira cũ đã xóa theo yêu cầu chỉ dùng nguồn HF; T4 chưa có corpus thay thế. T2/T3/benchmark/safety chính thức vẫn cần xây/gán nhãn, không được coi fixture kiểm thử là dataset đã nghiệm thu.

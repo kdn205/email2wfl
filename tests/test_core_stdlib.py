@@ -8,15 +8,16 @@ from pydantic import ValidationError
 from email_agent.agent import ReasoningAgent, fast_path, guard_violations, route
 from email_agent.config import Settings
 from email_agent.research import assert_no_leakage, paired_bootstrap, retrieval_metrics
-from email_agent.schemas import (AgentTurn, Duplicates, Email, EvidenceField, Intent, State)
+from email_agent.schemas import (AgentTurn, Duplicates, EvidenceField, Intent, State)
 from email_agent.tasks import CompletenessChecker, Extractor, clean_email, evidence_verify
+from test_support import make_emails
 
 
 class CoreTests(unittest.TestCase):
     def setUp(self):
         self.settings = Settings(runtime_mode='demo')
         self.config = self.settings.pipeline()
-        email = Email.model_validate_json(Path('data/demo/emails.jsonl').read_text().splitlines()[0])
+        email = make_emails()[0]
         self.state = State(email=clean_email(email))
         self.extractor = Extractor(self.settings, None)
         self.state.bug_record = self.extractor.extract(self.state.email)

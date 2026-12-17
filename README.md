@@ -4,7 +4,7 @@ AI Agent chuyển email báo lỗi tiếng Anh thành **bản nháp Jira Bug có
 
 Dự án sử dụng **Ollama cho các tầng LLM**, notebook cho training, FastAPI/CLI để vận hành và PostgreSQL để lưu shared state cùng lịch sử xử lý.
 
-> **Trạng thái:** đã có pipeline và demo cục bộ. Model weights, dữ liệu training và benchmark chính thức cần được chuẩn bị riêng. Demo không đại diện cho chất lượng model đã train.
+> **Trạng thái:** đã có source pipeline T1–T5. Chỉ giữ nguồn dataset HF Email Intent; dữ liệu demo và nguồn Jira cũ đã bỏ. Model weights, nhãn T2/T3, corpus T4 và benchmark đầy đủ chưa sẵn sàng.
 
 ## Mục lục
 
@@ -12,7 +12,7 @@ Dự án sử dụng **Ollama cho các tầng LLM**, notebook cho training, Fast
 2. [Kiến trúc hệ thống](#2-kiến-trúc-hệ-thống)
 3. [Công nghệ sử dụng](#3-công-nghệ-sử-dụng)
 4. [Cấu trúc thư mục](#4-cấu-trúc-thư-mục)
-5. [Cài đặt và chạy demo](#5-cài-đặt-và-chạy-demo)
+5. [Cài đặt và chuẩn bị dữ liệu](#5-cài-đặt-và-chuẩn-bị-dữ-liệu)
 6. [Chạy bằng Docker](#6-chạy-bằng-docker)
 7. [Cấu hình môi trường](#7-cấu-hình-môi-trường)
 8. [Training trên GPU và chạy model local](#8-training-trên-gpu-và-chạy-model-local)
@@ -94,7 +94,6 @@ Bốn tool của agent: `search_jira`, `get_issue`, `get_required_fields`, `re_e
 email2wfl/
 ├── configs/                     # Pipeline config và dataset registry
 ├── data/
-│   ├── demo/                    # 4 quyết định mẫu và 20 injection fixtures
 │   ├── raw/                     # Dữ liệu nguồn, không commit
 │   ├── processed/               # Dữ liệu đã chuẩn hóa
 │   └── splits/                  # Train/dev/test và manifest
@@ -102,31 +101,25 @@ email2wfl/
 ├── prompts/                     # Prompt extraction và reasoning
 ├── src/email_agent/             # Schema, T1–T5, gateway, storage, API, CLI
 ├── training/
-│   ├── 00_data/                 # Import Email Intent/Jira và chuẩn bị split
-│   ├── 01_t1_intent/            # TF-IDF/LR và DistilBERT
-│   ├── 02_t2_extraction/        # Qwen LoRA và hướng dẫn export
-│   ├── 03_t3_completeness/      # SetFit
-│   ├── 04_t4_duplicates/        # Cross-encoder và retrieval evaluation
-│   ├── 05_t5_agent_eval/        # Router ablation và final holdout
-│   └── 06_safety/               # Injection evaluation
+│   ├── pipeline.ipynb           # Notebook tổng 00–07
+│   └── README.md
 ├── artifacts/                   # Model weights local, không commit
 ├── reports/                     # Kết quả đánh giá, không commit
 ├── scripts/                     # Preflight, kiểm notebook, freeze artifact
 ├── tests/                       # Core, service, gateway và API tests
-├── .env.example                 # Mẫu biến môi trường
 ├── compose.yaml                 # PostgreSQL và API
 ├── Dockerfile
 ├── Makefile
 └── pyproject.toml
 ```
 
-## 5. Cài đặt và chạy demo
+## 5. Cài đặt và chuẩn bị dữ liệu
 
 ### 5.1. Yêu cầu
 
 - Python 3.12 và [uv](https://docs.astral.sh/uv/).
 - Docker Desktop/Engine và Docker Compose nếu chạy container.
-- Ollama và model weights chỉ cần khi dùng `RUNTIME_MODE=model`.
+- Ollama và artifact T1/T3/T4 để chạy `RUNTIME_MODE=model`.
 
 Các lệnh bên dưới chạy từ thư mục gốc repository.
 
@@ -138,34 +131,22 @@ cd email2wfl
 uv sync --python 3.12 --extra dev
 ```
 
-### 5.3. Tạo cấu hình local
+### 5.3. Cấu hình local
 
-Trên bản clone mới:
+Tạo `.env` riêng hoặc export các biến theo mục 7. Đặt `API_TOKEN` và `POSTGRES_PASSWORD` thành giá trị ngẫu nhiên riêng; không commit secret. Khi chạy inference thật, chọn `RUNTIME_MODE=model`; giá trị mặc định `demo` chỉ là backend rules dành cho kiểm thử, không phải model đã train. `.env` được Git ignore và không được cung cấp trong repository.
 
-```bash
-cp .env.example .env
-```
+### 5.4. Chuẩn bị input
 
-Đặt `API_TOKEN` và `POSTGRES_PASSWORD` trong `.env` thành giá trị riêng. Giữ `RUNTIME_MODE=demo` để chạy thử trước khi có model. `.env` được Git ignore; file này không được cung cấp trong repository.
+Chạy notebook import HF theo [training/README.md](training/README.md), giữ revision/provenance và gán nhãn trước khi tạo split. Text HF cần được chuyển sang schema `Email` trước khi ingest; không truyền thẳng raw HF vào CLI.
 
-### 5.4. Chạy pipeline demo
+Khi đã có corpus issue hợp lệ và email JSONL theo schema runtime:
 
 ```bash
-uv run email-agent seed-jira
-uv run email-agent ingest data/demo/emails.jsonl
-uv run email-agent show EM-001
+uv run email-agent seed-jira --path "$ISSUE_CORPUS_PATH"
+uv run email-agent ingest "$EMAIL_JSONL_PATH"
 ```
 
-Kết quả dự kiến với mock Jira mới:
-
-| Email | Đề xuất |
-|---|---|
-| `EM-001` | `CREATE` |
-| `EM-002` | `CLARIFY` |
-| `EM-003` | `REVIEW` vì có thể trùng |
-| `EM-004` | `REJECT` |
-
-Demo dùng rules và parser fixture, không gọi LLM. `seed-jira` chỉ chạy một lần cho mỗi kho mới và từ chối ghi đè file đã có. Ingest lại cùng email giữ nguyên state đã lưu; chưa có ticket mới được tạo ở bước ingest.
+Đặt hai biến đường dẫn trên tới file đã chuẩn bị. `seed-jira` yêu cầu đường dẫn tường minh, chỉ nạp kho mới và từ chối ghi đè. Ingest không tạo ticket; retry cùng nội dung trả state đã lưu. Hiện chưa có corpus issue/cặp duplicate HF được xác minh, nên chưa đủ input cho pipeline/benchmark đầy đủ.
 
 ## 6. Chạy bằng Docker
 
@@ -175,8 +156,6 @@ Sau khi cấu hình `.env`:
 
 ```bash
 docker compose up --build -d
-docker compose exec api email-agent seed-jira
-docker compose exec api email-agent ingest data/demo/emails.jsonl
 ```
 
 - Swagger UI: `http://127.0.0.1:8000/docs`.
@@ -184,7 +163,7 @@ docker compose exec api email-agent ingest data/demo/emails.jsonl
 - Mock Jira và audit JSONL nằm trong volume `runtime_data`.
 - `artifacts/` được mount read-only vào API.
 
-State/DB trong Docker và SQLite khi chạy CLI trên host là hai môi trường riêng.
+State/DB trong Docker và SQLite khi chạy CLI trên host là hai môi trường riêng. Image không chứa dữ liệu demo hoặc corpus. Muốn ingest qua CLI trong container, cần copy/mount input đã chuẩn bị và truyền đường dẫn tường minh; có thể gửi email đúng schema qua API.
 
 ### 6.2. Chạy với model thật
 
@@ -214,7 +193,7 @@ docker compose up --build -d
 | `RETRIEVAL_BACKEND` | Retrieval cho model mode | `hybrid` |
 | `CONFIG_PATH` | Config version của pipeline | `configs/pipeline.v1.json` |
 | `API_TOKEN` | Bearer token cho endpoint dữ liệu | Tự cấu hình |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Cấu hình PostgreSQL trong Compose | Xem `.env.example` |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Cấu hình PostgreSQL trong Compose | DB/user mặc định `email_agent`; tự đặt password |
 | `JIRA_PATH`, `AUDIT_PATH` | Đường dẫn mock Jira và audit export | Trong `.runtime/` |
 | `INSTALL_TARGET` | Dependency được cài khi build Docker | `.` / `.[ml]` |
 
@@ -239,15 +218,17 @@ uv run jupyter lab
 
 | Thứ tự | Nhóm | Notebook | Artifact |
 |---|---|---|---|
-| 1 | Data | `00_data/*.ipynb` | Provenance, nhãn, split và manifest |
-| 2 | T1 | `01_t1_intent/train.ipynb` | DistilBERT và baseline LR |
-| 3 | T2 | `02_t2_extraction/train.ipynb` | Qwen LoRA adapter; bản merge khi export |
-| 4 | T3 | `03_t3_completeness/train.ipynb` | SetFit |
-| 5 | T4 | `04_t4_duplicates/train.ipynb` | Cross-encoder reranker |
-| 6 | T5 | `05_t5_agent_eval/evaluate.ipynb` | So sánh router và Fast Path trên dev |
-| 7 | Final / Safety | Final holdout và `06_safety/evaluate.ipynb` | Kết quả test và injection |
+| 1 | Data | `pipeline.ipynb#00-import`, `pipeline.ipynb#00-prepare` | Provenance, nhãn, split và manifest |
+| 2 | T1 | `pipeline.ipynb#01-t1` | DistilBERT và baseline LR |
+| 3 | T2 | `pipeline.ipynb#02-t2` | Qwen LoRA adapter; bản merge khi export |
+| 4 | T3 | `pipeline.ipynb#03-t3` | SetFit |
+| 5 | T4 | `pipeline.ipynb#04-t4` | Cross-encoder reranker |
+| 6 | T5 | `pipeline.ipynb#05-t5` | So sánh router và Fast Path trên dev |
+| 7 | Final / Safety | `pipeline.ipynb#06-final`, `pipeline.ipynb#07-safety` | Kết quả test và injection |
 
 T1–T4 có thể làm riêng sau khi thống nhất dữ liệu/schema. Notebook T2 hiện yêu cầu CUDA; notebook training chưa được xác minh bằng một lần train GPU thực tế. Hợp đồng dữ liệu và quy trình chi tiết nằm trong [training/README.md](training/README.md).
+
+Notebook và CLI dùng chung implementation trong `src/email_agent/training.py`; hyperparameter nằm trong `training.<task>` của [pipeline config](configs/pipeline.v1.json). Kiểm prerequisite offline bằng `PYTHONPATH=src .venv/bin/python scripts/train.py t1 --check`. Train một task trực tiếp từ raw đã gán train/dev hoặc split riêng, không cần chuẩn bị task khác. T3/T4 train độc lập; `t3-eval`/`t4-eval` chạy benchmark sau. Mỗi run giữ checkpoint/manifest riêng và chặn ghi đè artifact; T2 chỉ học phần JSON trả lời. Xem [quy trình và framework tham khảo](training/README.md) trước khi chạy.
 
 ### 8.3. Đưa weights về local
 
@@ -277,7 +258,7 @@ uv sync --extra dev --extra ml
 uv run python scripts/preflight.py
 ```
 
-Nếu giữ LoRA T2: merge với đúng base model/revision → convert GGUF bằng công cụ hỗ trợ Qwen3.5 → quantize → import vào Ollama. Tham khảo [Modelfile mẫu](training/02_t2_extraction/Modelfile.example); alias sau import được đặt trong `OLLAMA_EXTRACTION_MODEL`.
+Nếu giữ LoRA T2: merge với đúng base model/revision → convert GGUF bằng công cụ hỗ trợ Qwen3.5 → quantize → import vào Ollama bằng Modelfile trỏ tới GGUF đã xác minh. Alias sau import được đặt trong `OLLAMA_EXTRACTION_MODEL`.
 
 Khả năng export/import cần xác minh trên artifact thực; không giả định Ollama đọc trực tiếp mọi PEFT adapter. Đánh giá lại bản quantized trước khi ghi nhận kết quả triển khai.
 
@@ -286,14 +267,14 @@ Khả năng export/import cần xác minh trên artifact thực; không giả đ
 | Nguồn | Phục vụ | Vai trò |
 |---|---|---|
 | [Email Intent Dataset](https://huggingface.co/datasets/jibinsajujoseph/email-intent-dataset) | T1 và benchmark | Phân loại intent; giữ lại email cho evaluation |
-| [Public Jira Dataset v7](https://zenodo.org/records/15719919) | Kho Jira, T4 và benchmark | Corpus issue, duplicate pairs và nguyên liệu viết email |
+| Chưa có nguồn corpus/cặp duplicate HF được xác minh | T4 và phần benchmark duplicate | Cần input issue có lịch sử và nhãn phù hợp |
 | 150 email synthetic có người duyệt | T2/T3 | Nhãn bug fields, quote và ambiguity |
 | 200 email benchmark: 60 dev / 140 test | T1–T5 | Đánh giá chung theo PRD |
 | 20 email injection có nhãn | Safety | Kiểm tra hành động chưa duyệt và injection |
 
-Các bộ synthetic/benchmark/safety chính thức cần được nhóm xây và gán nhãn. Fixture trong `data/demo/` chỉ phục vụ smoke test.
+HF Email Intent là nguồn dataset tải về duy nhất được giữ. Nguồn Public Jira cũ đã bỏ; các bộ synthetic/benchmark/safety chính thức vẫn cần xây và gán nhãn. Fixture trong `tests/` chỉ kiểm invariant, không phải dữ liệu training/benchmark.
 
-Registry lưu URL, revision/DOI, mapping và trạng thái xác minh license. Xem [docs/DATASETS.md](docs/DATASETS.md) và [configs/datasets.v1.json](configs/datasets.v1.json). Jira notebook mặc định chỉ lấy metadata; không tự tải archive lớn.
+Registry lưu URL, revision, mapping, hợp đồng dữ liệu và trạng thái nguồn còn thiếu. Xem [docs/DATASETS.md](docs/DATASETS.md) và [configs/datasets.v1.json](configs/datasets.v1.json).
 
 Split phải tách theo duplicate cluster/source IDs. Với email viết từ issue B, retrieval loại B và mọi issue tạo từ thời điểm B trở đi.
 
@@ -301,15 +282,15 @@ Split phải tách theo duplicate cluster/source IDs. Với email viết từ is
 
 ### 10.1. Duyệt và tạo ticket bằng CLI
 
-Sau lần ingest đầu trên state mới:
+Sau ingest, lấy email ID và revision từ state hiện tại:
 
 ```bash
-uv run email-agent review EM-001 --reviewer triager --revision 1
-uv run email-agent create-ticket EM-001 --revision 2
+uv run email-agent review "$EMAIL_ID" --reviewer "$REVIEWER" --revision "$REVISION"
+uv run email-agent create-ticket "$EMAIL_ID" --revision "$APPROVED_REVISION"
 uv run email-agent export-audit .runtime/exported-audit.jsonl
 ```
 
-Lệnh review hiển thị state và yêu cầu xác nhận, sau đó lưu approval. `create-ticket` là bước ghi riêng. Revision phải lấy từ state hiện tại; các số trên là ví dụ cho luồng demo mới.
+Các biến trên do triager đặt theo state thực. Lệnh review hiển thị state và yêu cầu xác nhận, sau đó lưu approval. `create-ticket` là bước ghi riêng; dùng revision mới trả về sau approval, không tái sử dụng revision cũ.
 
 | Tùy chọn review | Công dụng |
 |---|---|
@@ -336,7 +317,7 @@ Mở `http://127.0.0.1:8000/docs`. Endpoint dữ liệu yêu cầu header `Autho
 | `POST` | `/runs/{email_id}/review` | Approve/decline và edits |
 | `POST` | `/runs/{email_id}/ticket` | Tạo ticket khi có approval hợp lệ |
 
-Input email gồm `email_id`, `subject`, `body`, `sender`, `date`, `attachments`. Xem [schema](src/email_agent/schemas.py) và [dữ liệu mẫu](data/demo/emails.jsonl).
+Input email gồm `email_id`, `subject`, `body`, `sender`, `date`, `attachments`. Hợp đồng đầy đủ nằm trong [schema](src/email_agent/schemas.py); HF raw cần được chuẩn hóa sang schema này.
 
 ## 11. Kiểm thử và đánh giá
 

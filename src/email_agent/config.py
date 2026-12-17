@@ -29,6 +29,7 @@ class PipelineConfig(BaseModel):
     quantization: str
     extraction_options: dict
     reasoning_options: dict
+    training: dict = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def valid_fields(self):

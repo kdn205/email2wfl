@@ -55,7 +55,7 @@ Training chạy riêng trên notebook, xuất model vào `artifacts/<task>/`; kh
 
 ## Training và dữ liệu
 
-Thứ tự: 00_data → [T1, T2, T3, T4] → T5. Split theo `cluster_id`; tách train/dev/test trước khi train, kiểm không giao cluster/source issue. Kho retrieval theo cutoff từng email, loại source issue và issue từ thời điểm đó trở đi. Benchmark test chỉ chạy khi explicit unlock; threshold chỉnh dev, hiện chưa calibrated. Bộ demo nhỏ không đại diện benchmark 200 email.
+Thứ tự: import/prepare → [T1, T2, T3, T4] → T5. Split theo `cluster_id`; tách train/dev/test trước khi train, kiểm không giao cluster/source issue. Kho retrieval theo cutoff từng email, loại source issue và issue từ thời điểm đó trở đi. Benchmark test chỉ chạy khi explicit unlock; threshold chỉnh dev, hiện chưa calibrated. Bộ demo nhỏ không đại diện benchmark 200 email.
 
 ## Phạm vi xác minh
 

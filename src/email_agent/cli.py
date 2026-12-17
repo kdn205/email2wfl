@@ -54,7 +54,7 @@ def create_ticket(email_id: str, revision: int = typer.Option(...)):
 
 
 @app.command("seed-jira")
-def seed_jira(path: Path = Path("data/demo/jira.json")):
+def seed_jira(path: Path = typer.Option(..., exists=True, dir_okay=False)):
     AgentService().jira.seed(json.loads(path.read_text()))
     typer.echo("Mock Jira seeded")
 

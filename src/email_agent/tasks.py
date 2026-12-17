@@ -59,7 +59,7 @@ class IntentClassifier:
         elif self.settings.intent_backend == "distilbert":
             from transformers import pipeline
             if not Path(self.config.intent_model).exists():
-                raise RuntimeError("T1 model missing; run training/01_t1_intent")
+                raise RuntimeError("T1 model missing; run training/pipeline.ipynb#01-t1")
             if self.model is None:
                 self.model = pipeline("text-classification", model=self.config.intent_model, device=-1)
             scores = self.model(text, top_k=None, truncation=True)

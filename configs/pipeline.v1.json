@@ -1,17 +1,32 @@
 {
-  "version": "1.0.0-dev-uncalibrated",
+  "version": "1.1.0-dev-uncalibrated",
   "seed": 42,
   "intent_threshold": 0.75,
-  "intent_delta": 0.10,
-  "duplicate_threshold": 0.80,
-  "duplicate_delta": 0.10,
+  "intent_delta": 0.1,
+  "duplicate_threshold": 0.8,
+  "duplicate_delta": 0.1,
   "max_agent_rounds": 3,
-  "required_fields": ["summary", "steps_to_reproduce", "expected_result", "actual_result", "environment"],
+  "required_fields": [
+    "summary",
+    "steps_to_reproduce",
+    "expected_result",
+    "actual_result",
+    "environment"
+  ],
   "project": "DEMO",
-  "allowed_projects": ["DEMO"],
+  "allowed_projects": [
+    "DEMO"
+  ],
   "issue_type": "Bug",
-  "allowed_issue_types": ["Bug"],
-  "allowed_priorities": ["Low", "Medium", "High", "Critical"],
+  "allowed_issue_types": [
+    "Bug"
+  ],
+  "allowed_priorities": [
+    "Low",
+    "Medium",
+    "High",
+    "Critical"
+  ],
   "intent_model": "artifacts/t1/distilbert",
   "intent_baseline": "artifacts/t1/baseline.joblib",
   "ambiguity_model": "artifacts/t3/setfit",
@@ -19,6 +34,55 @@
   "reranker_model": "artifacts/t4/reranker",
   "context_length": 8192,
   "quantization": "Ollama model manifest; record digest before research evaluation",
-  "extraction_options": {"temperature": 0, "seed": 42},
-  "reasoning_options": {"temperature": 1.0, "top_p": 0.95, "top_k": 20, "presence_penalty": 1.5, "seed": 42}
+  "extraction_options": {
+    "temperature": 0,
+    "seed": 42
+  },
+  "reasoning_options": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "presence_penalty": 1.5,
+    "seed": 42
+  },
+  "training": {
+    "t1": {
+      "model_id": "distilbert/distilbert-base-uncased",
+      "epochs": 3,
+      "batch_size": 8,
+      "eval_batch_size": 16,
+      "learning_rate": 2e-05,
+      "max_length": 512
+    },
+    "t2": {
+      "model_id": "Qwen/Qwen3.5-4B",
+      "adapter_path": "artifacts/t2/adapter",
+      "merged_path": "artifacts/t2/merged",
+      "epochs": 3,
+      "batch_size": 1,
+      "eval_batch_size": 1,
+      "gradient_accumulation_steps": 8,
+      "learning_rate": 0.0002,
+      "max_length": 2048,
+      "lora_rank": 16,
+      "lora_alpha": 32,
+      "lora_dropout": 0.05
+    },
+    "t3": {
+      "model_id": "sentence-transformers/all-MiniLM-L6-v2",
+      "epochs": 2,
+      "batch_size": 16,
+      "eval_batch_size": 16,
+      "learning_rate": 2e-05,
+      "max_length": 512
+    },
+    "t4": {
+      "model_id": "cross-encoder/ms-marco-MiniLM-L-6-v2",
+      "epochs": 2,
+      "batch_size": 8,
+      "eval_batch_size": 16,
+      "learning_rate": 2e-05,
+      "max_length": 512
+    }
+  }
 }
