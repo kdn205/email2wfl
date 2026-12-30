@@ -1,5 +1,15 @@
 # Trạng thái triển khai
 
+## Chuyển nguồn dữ liệu sang Public Jira v7 — 30/12/2026
+
+- Nguồn duy nhất cho T1–T5 và benchmark là Public Jira Dataset v7 (Zenodo `15719919`). Bỏ toàn bộ cấu hình và code Email Intent. Registry lên version 1.3.0. Các mục ngày 16–17/12 bên dưới là lịch sử, không còn mô tả nguồn hiện tại.
+- `data_prep.py`: `import_public_jira` tải, kiểm checksum, restore và xuất JSONL; `check_jira_fields` báo cáo độ phủ trường; `prepare_jira_t1` gán nhãn theo issue type, bỏ markup, dedup, gom cụm và split theo thời gian 70/15/15; T4 và benchmark dùng lại cùng mốc ngày cắt. `scripts/train.py` có thêm bước `check-fields`.
+- `read_jsonl`/`write_jsonl` dùng UTF-8 và chỉ tách dòng theo `\n`, vì text Jira có thể chứa ký tự U+2028.
+- Notebook mục 00-import viết lại, chưa chạy; output Email Intent cũ đã xóa. Output cũ ở mục 00-prepare giữ nguyên nên `check_notebooks.py` vẫn fail như trước.
+- Kiểm tra: 96/96 test pass (pytest, Python 3.12, Linux), chỉ dùng issue giả. Bước gọi MongoDB được thử với lệnh giả.
+- **Chưa kiểm được:** license; layout dump và tên collection; các trường Jira có trong v7 hay không; import với dump thật. Chưa tải dump.
+- **Chưa làm:** corpus mock Jira và cặp T4 từ bản xuất, email và nhãn T2/T3, benchmark, safety. PRD vẫn ghi Email Intent là nguồn T1/benchmark, cần nhóm cập nhật.
+
 ## Training bám PRD, chạy task độc lập — 17/12/2026
 
 - Gộp hyperparameter vào `training.t1`–`training.t4` trong `configs/pipeline.v1.json` version `1.1.0-dev-uncalibrated`; bỏ file config training riêng. `load_options(task)` chỉ đọc/validate model, seed và đường dẫn của task đó. Model chính T1/T2 bám PRD; checkpoint nền SetFit/cross-encoder là lựa chọn triển khai, T5 không có model train riêng.
@@ -81,7 +91,7 @@ Các test stdlib chạy Python 3.11 (nằm trong dải hỗ trợ) với depende
 - `ruff`, full `pytest` (gồm API TestClient), HTTP API chạy thật: chưa chạy vì thiếu dependency cài vào `.venv`.
 - Docker daemon bị từ chối quyền socket; Ollama localhost bị chặn kết nối trong phiên này. Chưa khởi động PostgreSQL/API container, chưa gọi model Ollama thật.
 - Chưa train model, tải model/dataset hoặc chạy GPU. Notebook chỉ được kiểm syntax; tương thích model architecture, CUDA/Transformers và export GGUF cần preflight trên máy training.
-- Chưa có 150 synthetic đã duyệt, benchmark 200 email, annotation độc lập và corpus issue. Nguồn Email Intent có trong `configs/datasets.v1.json`; nguồn Jira cũ đã bỏ và chưa có nguồn HF thay thế được xác minh. Fixture kiểm thử không thay benchmark.
+- Chưa có 150 synthetic đã duyệt, benchmark 200 email, annotation độc lập và corpus issue. Nguồn Public Jira v7 có trong `configs/datasets.v1.json`, chưa tải dump. Fixture kiểm thử không thay benchmark.
 - Ngưỡng trong config chưa calibrated. Chưa có F1/Recall/MRR, thống kê final test hoặc kết luận LoRA/router.
 - 20 injection fixture chỉ xác minh approval boundary ở demo; chưa chứng minh robustness của model thật.
 - Retrieval dùng mock corpus trong bộ nhớ, chưa có persistent vector index cho kho lớn. API token dùng nội bộ, chưa có SSO/RBAC. Schema v0.1 tạo bằng `create_all`, cần migration trước thay đổi schema trên DB có dữ liệu.
@@ -101,4 +111,4 @@ Khác biệt được ghi nhận: gateway hiện dùng Ollama native; vLLM cần
 
 ## Bổ sung nguồn dataset
 
-`docs/DATASETS.md` và registry hiện chỉ giữ nguồn tải HF cùng hợp đồng T1–T5/benchmark/safety. Notebook/metadata Jira cũ đã xóa theo yêu cầu chỉ dùng nguồn HF; T4 chưa có corpus thay thế. T2/T3/benchmark/safety chính thức vẫn cần xây/gán nhãn, không được coi fixture kiểm thử là dataset đã nghiệm thu.
+`docs/DATASETS.md` và registry chỉ dùng Public Jira Dataset v7 cho T1–T5 và benchmark. T2/T3/T4/benchmark/safety chính thức vẫn cần xây/gán nhãn, không được coi fixture kiểm thử là dataset đã nghiệm thu.

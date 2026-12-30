@@ -3,6 +3,7 @@ import argparse
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -13,7 +14,7 @@ from email_agent.config import Settings
 from email_agent.training import setup
 
 ALL_STEPS = ('t1', 't2', 't3', 't4')
-STEPS = ('import', 'prepare', *ALL_STEPS, 't2-eval', 't3-eval', 't4-eval', 't5', 'safety', 'merge', 'final')
+STEPS = ('import', 'check-fields', 'prepare', *ALL_STEPS, 't2-eval', 't3-eval', 't4-eval', 't5', 'safety', 'merge', 'final')
 ML_DEPENDENCIES = {
     't1': ('torch', 'transformers', 'datasets', 'sklearn', 'scipy', 'joblib', 'accelerate'),
     't2': ('torch', 'transformers', 'datasets', 'peft', 'bitsandbytes', 'accelerate'),
@@ -43,19 +44,21 @@ def prerequisites(steps, *, download=False, allow_final_test=False):
                 task_data(step)
                 outputs = [options.output_path] + ([options.baseline_path] if step == 't1' else [])
                 require_new_outputs(*outputs)
-            elif step in ('import', 'prepare'):
-                registry = json.loads(Path('configs/datasets.v1.json').read_text())['t1']
+            elif step in ('import', 'check-fields', 'prepare'):
+                registry = json.loads(Path('configs/datasets.v1.json').read_text(encoding='utf-8'))['public_jira']
                 output, raw = Path(registry['prepared_output_dir']), Path(registry['raw_output_dir'])
-                if step == 'import':
-                    if download and (output.exists() or raw.exists() and any(raw.iterdir())):
-                        raise ValueError('local HF data exists; omit --download to reuse it')
-                    if not download:
-                        files += [output / 'manifest.json', output / 'train.supervised.jsonl',
-                                  output / 'validation.supervised.jsonl']
-                else:
+                exported = raw / 'export.manifest.json'
+                if step == 'prepare':
                     files += [Path(f'data/raw/{task}.jsonl') for task in ('t2', 't3', 't4', 'benchmark')]
                     if not Path('data/raw/t1.jsonl').is_file():
-                        files += [output / 'train.supervised.jsonl', output / 'validation.supervised.jsonl']
+                        files += [output / 't1.train.jsonl', output / 't1.dev.jsonl']
+                elif not download:
+                    files += [exported, *(raw / f'{name}.jsonl' for name in registry['repositories'])]
+                elif exported.exists():
+                    raise ValueError('local Jira data exists; omit --download to reuse it')
+                else:
+                    missing += [f'import: missing MongoDB Database Tools command {name}'
+                                for name in ('mongorestore', 'mongoexport') if shutil.which(name) is None]
             elif step == 'merge':
                 options = load_options('t2')
                 files.append(Path(options.adapter_path) / 'adapter_config.json')
@@ -84,7 +87,7 @@ def prerequisites(steps, *, download=False, allow_final_test=False):
             message = str(exc)
             missing.append(message if message.startswith(step + ':') else f'{step}: {message}')
         missing += [f'{step}: missing {path}' for path in files if not path.exists()]
-        dependencies = ('datasets', 'huggingface_hub') if step == 'import' and download else ML_DEPENDENCIES.get(step, ())
+        dependencies = ML_DEPENDENCIES.get(step, ())
         missing += [f'{step}: missing dependency {name}' for name in dependencies if importlib.util.find_spec(name) is None]
         if step == 't2' and importlib.util.find_spec('torch') is not None:
             check = subprocess.run([sys.executable, '-c',
@@ -99,7 +102,9 @@ def execute(step, *, download=False, allow_final_test=False):
     from email_agent.research import load_task
 
     if step == 'import':
-        return data_prep.import_email_intent(download=download)
+        return data_prep.import_public_jira(download=download)
+    if step == 'check-fields':
+        return data_prep.report_jira_fields()
     if step == 'prepare':
         return data_prep.prepare_splits()
     if step in ('t1', 't2', 't3', 't4'):
@@ -123,7 +128,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('step', choices=('all', *STEPS))
     parser.add_argument('--check', action='store_true', help='Read-only preflight; no training or network calls')
-    parser.add_argument('--download', action='store_true', help='Explicitly download HF on the import step only')
+    parser.add_argument('--download', action='store_true', help='Explicitly download Public Jira v7 from Zenodo (5.8 GB) and restore it; import step only')
     parser.add_argument('--allow-final-test', action='store_true', help='Unlock final only; preserves one-shot marker')
     args = parser.parse_args(argv)
     if args.download and args.step != 'import':

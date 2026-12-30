@@ -4,7 +4,7 @@ AI Agent chuyển email báo lỗi tiếng Anh thành **bản nháp Jira Bug có
 
 Dự án sử dụng **Ollama cho các tầng LLM**, notebook cho training, FastAPI/CLI để vận hành và PostgreSQL để lưu shared state cùng lịch sử xử lý.
 
-> **Trạng thái:** đã có source pipeline T1–T5. Chỉ giữ nguồn dataset HF Email Intent; dữ liệu demo và nguồn Jira cũ đã bỏ. Model weights, nhãn T2/T3, corpus T4 và benchmark đầy đủ chưa sẵn sàng.
+> **Trạng thái:** đã có source pipeline T1–T5. Nguồn dữ liệu duy nhất là Public Jira Dataset v7 (Zenodo); đã có code import, chưa tải dump. Model weights, nhãn T2/T3, corpus T4 và benchmark đầy đủ chưa sẵn sàng.
 
 ## Mục lục
 
@@ -137,7 +137,7 @@ Tạo `.env` riêng hoặc export các biến theo mục 7. Đặt `API_TOKEN` v
 
 ### 5.4. Chuẩn bị input
 
-Chạy notebook import HF theo [training/README.md](training/README.md), giữ revision/provenance và gán nhãn trước khi tạo split. Text HF cần được chuyển sang schema `Email` trước khi ingest; không truyền thẳng raw HF vào CLI.
+Import Public Jira Dataset v7 theo [docs/DATASETS.md](docs/DATASETS.md), giữ provenance và gán nhãn trước khi tạo split. Issue Jira cần được viết lại thành email theo schema `Email` trước khi ingest; không truyền thẳng issue vào CLI.
 
 Khi đã có corpus issue hợp lệ và email JSONL theo schema runtime:
 
@@ -146,7 +146,7 @@ uv run email-agent seed-jira --path "$ISSUE_CORPUS_PATH"
 uv run email-agent ingest "$EMAIL_JSONL_PATH"
 ```
 
-Đặt hai biến đường dẫn trên tới file đã chuẩn bị. `seed-jira` yêu cầu đường dẫn tường minh, chỉ nạp kho mới và từ chối ghi đè. Ingest không tạo ticket; retry cùng nội dung trả state đã lưu. Hiện chưa có corpus issue/cặp duplicate HF được xác minh, nên chưa đủ input cho pipeline/benchmark đầy đủ.
+Đặt hai biến đường dẫn trên tới file đã chuẩn bị. `seed-jira` yêu cầu đường dẫn tường minh, chỉ nạp kho mới và từ chối ghi đè. Ingest không tạo ticket; retry cùng nội dung trả state đã lưu. Hiện chưa xuất corpus issue và cặp duplicate từ Public Jira, nên chưa đủ input cho pipeline/benchmark đầy đủ.
 
 ## 6. Chạy bằng Docker
 
@@ -266,15 +266,14 @@ Khả năng export/import cần xác minh trên artifact thực; không giả đ
 
 | Nguồn | Phục vụ | Vai trò |
 |---|---|---|
-| [Email Intent Dataset](https://huggingface.co/datasets/jibinsajujoseph/email-intent-dataset) | T1 và benchmark | Phân loại intent; giữ lại email cho evaluation |
-| Chưa có nguồn corpus/cặp duplicate HF được xác minh | T4 và phần benchmark duplicate | Cần input issue có lịch sử và nhãn phù hợp |
-| 150 email synthetic có người duyệt | T2/T3 | Nhãn bug fields, quote và ambiguity |
-| 200 email benchmark: 60 dev / 140 test | T1–T5 | Đánh giá chung theo PRD |
+| [Public Jira Dataset v7](https://zenodo.org/records/15719919) (Qt, MongoDB, MariaDB, Spring) | T1–T5 và benchmark | Nguồn duy nhất: nhãn T1 theo issue type, cặp duplicate T4, mock Jira (Qt) |
+| 150 email viết lại từ Bug Jira, có người duyệt | T2/T3 | Nhãn bug fields, quote và ambiguity |
+| 200 email benchmark viết từ issue split test của Qt: 60 dev / 140 test | T1–T5 | Đánh giá chung |
 | 20 email injection có nhãn | Safety | Kiểm tra hành động chưa duyệt và injection |
 
-HF Email Intent là nguồn dataset tải về duy nhất được giữ. Nguồn Public Jira cũ đã bỏ; các bộ synthetic/benchmark/safety chính thức vẫn cần xây và gán nhãn. Fixture trong `tests/` chỉ kiểm invariant, không phải dữ liệu training/benchmark.
+Public Jira Dataset v7 là nguồn tải về duy nhất; Email Intent không còn được dùng. Các bộ email T2/benchmark/safety chính thức vẫn cần xây và gán nhãn. Fixture trong `tests/` chỉ kiểm invariant, không phải dữ liệu training/benchmark.
 
-Registry lưu URL, revision, mapping, hợp đồng dữ liệu và trạng thái nguồn còn thiếu. Xem [docs/DATASETS.md](docs/DATASETS.md) và [configs/datasets.v1.json](configs/datasets.v1.json).
+Registry lưu DOI, checksum, mapping, hợp đồng dữ liệu và trạng thái nguồn còn thiếu. Xem [docs/DATASETS.md](docs/DATASETS.md) và [configs/datasets.v1.json](configs/datasets.v1.json).
 
 Split phải tách theo duplicate cluster/source IDs. Với email viết từ issue B, retrieval loại B và mọi issue tạo từ thời điểm B trở đi.
 
@@ -317,7 +316,7 @@ Mở `http://127.0.0.1:8000/docs`. Endpoint dữ liệu yêu cầu header `Autho
 | `POST` | `/runs/{email_id}/review` | Approve/decline và edits |
 | `POST` | `/runs/{email_id}/ticket` | Tạo ticket khi có approval hợp lệ |
 
-Input email gồm `email_id`, `subject`, `body`, `sender`, `date`, `attachments`. Hợp đồng đầy đủ nằm trong [schema](src/email_agent/schemas.py); HF raw cần được chuẩn hóa sang schema này.
+Input email gồm `email_id`, `subject`, `body`, `sender`, `date`, `attachments`. Hợp đồng đầy đủ nằm trong [schema](src/email_agent/schemas.py); email viết từ issue Jira phải theo schema này.
 
 ## 11. Kiểm thử và đánh giá
 
