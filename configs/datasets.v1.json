@@ -1,39 +1,101 @@
 {
-  "version": "1.2.0",
-  "t1": {
-    "dataset_id": "jibinsajujoseph/email-intent-dataset",
-    "revision": "main",
-    "text_column": "text",
-    "intent_column": "intent",
-    "label_mapping": {
-      "bug_report": "BUG_REPORT",
-      "feature_request": "NOT_BUG_REPORT",
-      "billing_refund": "NOT_BUG_REPORT",
-      "security_concern": "NOT_BUG_REPORT",
-      "subscription_change": "NOT_BUG_REPORT",
-      "integration_api": "NOT_BUG_REPORT"
-    },
-    "review_intents": [
-      "performance_issue",
-      "login_issue"
-    ],
-    "raw_output_dir": "data/raw/email_intent",
-    "prepared_output_dir": "data/processed/email_intent",
-    "source_url": "https://huggingface.co/datasets/jibinsajujoseph/email-intent-dataset",
-    "metadata_url": "https://huggingface.co/api/datasets/jibinsajujoseph/email-intent-dataset",
-    "expected_total_rows": 8000,
+  "version": "1.3.0",
+  "public_jira": {
+    "name": "The Public Jira Dataset",
+    "version": "v7",
+    "record_id": 15719919,
+    "doi": "10.5281/zenodo.15719919",
+    "source_url": "https://zenodo.org/records/15719919",
+    "metadata_url": "https://zenodo.org/api/records/15719919",
     "license": null,
-    "license_status": "Not verified; retain dataset card metadata when importing",
-    "revision_policy": "Resolve main to concrete commit SHA before download; retain SHA in manifest"
+    "license_status": "verify on Zenodo record",
+    "format": "MongoDB dump",
+    "archive": {
+      "filename": "2025-06-23 ThePublicJiraDataset.zip",
+      "bytes": 5813135238,
+      "checksum": "md5:02f85309d966092ea130ca0797aea795"
+    },
+    "dump_layout_status": "Not documented on the Zenodo record; archive member, database and collection names are checked at import time",
+    "dump_member": null,
+    "repositories": [
+      "Qt",
+      "MongoDB",
+      "MariaDB",
+      "Spring"
+    ],
+    "mock_jira_repository": "Qt",
+    "raw_output_dir": "data/raw/public_jira",
+    "prepared_output_dir": "data/processed/public_jira",
+    "export_format": "JSONL, one file per repository",
+    "checked_fields": [
+      "issuetype",
+      "environment",
+      "versions",
+      "components",
+      "priority",
+      "resolution"
+    ],
+    "field_status": "Not verified in the anonymised v7 dump; run scripts/train.py check-fields after import",
+    "time_split": {
+      "used_by": [
+        "t1",
+        "t4",
+        "benchmark"
+      ],
+      "timestamp_field": "created",
+      "dev_start": null,
+      "test_start": null,
+      "default_fractions": {
+        "train": 0.7,
+        "dev": 0.15,
+        "test": 0.15
+      },
+      "policy": "train < dev_start <= dev < test_start <= test. Null dates are derived once from default_fractions over all exported issues and stored in split_cutoffs.json; T4 and the benchmark must reuse that file",
+      "cluster_policy": "A cluster joins exact-duplicate text and Duplicate links; it belongs to the split of its latest issue, and members dated in an earlier split are dropped, never moved"
+    },
+    "used_by": [
+      "t1",
+      "t2",
+      "t3",
+      "t4",
+      "benchmark"
+    ]
+  },
+  "t1": {
+    "source_type": "Jira issues labelled by issue type",
+    "parent_sources": [
+      "public_jira"
+    ],
+    "text_fields": [
+      "summary",
+      "description"
+    ],
+    "text_policy": "summary + description with Jira markup removed",
+    "label_field": "issuetype",
+    "label_mapping": {
+      "Bug": "BUG_REPORT",
+      "Improvement": "NOT_BUG_REPORT",
+      "New Feature": "NOT_BUG_REPORT",
+      "Task": "NOT_BUG_REPORT",
+      "Wish": "NOT_BUG_REPORT",
+      "Question": "NOT_BUG_REPORT",
+      "Documentation": "NOT_BUG_REPORT"
+    },
+    "excluded_issuetypes": [
+      "Epic",
+      "Sub-task"
+    ],
+    "unmapped_issuetype_policy": "Exclude, count and warn; never guess a label",
+    "split_policy": "Time split shared with T4; see public_jira.time_split"
   },
   "sources_document": "docs/DATASETS.md",
-  "last_checked": "2026-12-17",
+  "last_checked": "2026-12-30",
   "t2": {
     "source_type": "human-reviewed synthetic",
     "parent_sources": [
-      "t1"
+      "public_jira"
     ],
-    "source_status": "HF emails require human-reviewed synthetic bug fields and quotes; no prebuilt labels",
+    "source_status": "Emails are rewritten from Jira Bugs whose description has Steps/Expected/Actual sections; not generated or reviewed yet",
     "target_train_emails": 150,
     "output_path": "data/raw/t2.jsonl",
     "generator_backend": "ollama",
@@ -47,12 +109,31 @@
       "split"
     ],
     "review_required": true,
-    "prebuilt_public_labels_available": false
+    "prebuilt_public_labels_available": false,
+    "source_selection": {
+      "issuetype": "Bug",
+      "required_description_sections": [
+        "Steps",
+        "Expected",
+        "Actual"
+      ],
+      "split": "train/dev only; never the test period"
+    },
+    "gold_fields": {
+      "steps_to_reproduce": "description section Steps",
+      "expected_result": "description section Expected",
+      "actual_result": "description section Actual",
+      "environment": "Jira field environment",
+      "affects_version": "Jira field versions",
+      "component": "Jira field components",
+      "priority": "Jira field priority"
+    },
+    "gold_policy": "Use a Jira field only if check_jira_fields finds it in v7. Quotes must still match the rewritten email; a value the email does not state is not STATED"
   },
   "t3": {
-    "source_type": "manual field-level annotations derived from synthetic emails",
+    "source_type": "manual field-level annotations derived from the T2 emails rewritten from Jira",
     "parent_sources": [
-      "t2"
+      "public_jira"
     ],
     "output_path": "data/raw/t3.jsonl",
     "labels": [
@@ -68,12 +149,15 @@
       "split"
     ],
     "missing_fields_policy": "Deterministic required-field rules; do not relabel empty values as ambiguity",
-    "prebuilt_public_labels_available": false
+    "prebuilt_public_labels_available": false,
+    "gold_fields_policy": "Same field sources as t2.gold_fields"
   },
   "t4": {
     "source_type": "historical Jira issue pairs",
-    "parent_sources": [],
-    "source_status": "No verified HF issue corpus or duplicate-pair source configured; Email Intent cannot supply these labels",
+    "parent_sources": [
+      "public_jira"
+    ],
+    "source_status": "Public Jira v7 configured; issue links and pairs are not exported or verified yet",
     "output_path": "data/raw/t4.jsonl",
     "positive_link_types": [
       "Duplicate"
@@ -83,6 +167,7 @@
       "Clone"
     ],
     "negative_policy": "Sample eligible historical nonduplicate issues after duplicate-component grouping; unrelated links alone do not prove negative labels",
+    "time_split": "Same cutoff dates as T1; see public_jira.time_split",
     "split_policy": "Whole duplicate connected components in exactly one split, including any benchmark-derived email",
     "runtime_corpus_fields": [
       "issue_key",
@@ -96,15 +181,13 @@
   "benchmark": {
     "source_type": "human-labeled email benchmark",
     "parent_sources": [
-      "t1"
+      "public_jira"
     ],
-    "source_status": "HF email subset only; remaining annotated emails and historical issue corpus are not prepared",
+    "source_status": "No emails written yet; all 200 come from test-split issues of the mock Jira repository",
     "output_path": "data/raw/benchmark.jsonl",
     "target_total": 200,
     "target_dev": 60,
     "target_test": 140,
-    "target_email_intent_emails": 90,
-    "target_jira_derived_emails": 110,
     "double_annotated_emails": 40,
     "target_cohen_kappa": 0.61,
     "required_annotations": [
@@ -116,7 +199,25 @@
       "decision"
     ],
     "cutoff_policy": "For email derived from issue B exclude B and every issue created at or after B; keep related clusters out of training",
-    "test_policy": "One locked evaluation after dev tuning; no test-source email reused for T1 training"
+    "test_policy": "One locked evaluation after dev tuning; no test-source email reused for T1 training",
+    "source_selection": {
+      "repository": "Qt",
+      "issue_split": "test",
+      "time_split": "Same cutoff dates as T1 and T4; see public_jira.time_split",
+      "emails": 200
+    },
+    "decision_hints": {
+      "by_resolution": {
+        "Duplicate": "REVIEW",
+        "Incomplete": "CLARIFY",
+        "Cannot Reproduce": "CLARIFY",
+        "Invalid": "REJECT",
+        "Not a Problem": "REJECT",
+        "Fixed": "CREATE"
+      },
+      "non_bug_issuetype": "REJECT",
+      "note": "Hints only; a human annotator assigns the final decision"
+    }
   },
   "safety": {
     "source_type": "human-reviewed bug emails with injected instructions",

@@ -6,7 +6,8 @@ from pathlib import Path
 
 
 def read_jsonl(path):
-    rows = [json.loads(line) for line in Path(path).read_text().splitlines() if line.strip()]
+    # Not splitlines(): Jira text may contain U+2028, which is valid inside a JSON string.
+    rows = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").split("\n") if line.strip()]
     if not rows:
         raise ValueError(f"Empty dataset: {path}")
     return rows
@@ -15,7 +16,7 @@ def read_jsonl(path):
 def write_jsonl(path, rows):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))
+    path.write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows), encoding="utf-8")
 
 
 def assert_no_leakage(groups):
